@@ -1,4 +1,4 @@
-# WebSec Forge (Türkçe Rehber & Mimari Anlatım)
+# WebSec Forge 
 
 [English Documentation](README.md)
 
@@ -29,7 +29,7 @@ flowchart TD
 
 ---
 
-## 2. Tarama Akışı (Sequence Diagram)
+## 2. Sequence Diagram
 
 ```mermaid
 sequenceDiagram
@@ -62,7 +62,7 @@ sequenceDiagram
 
 ---
 
-## 3. Veri Modelleri (Class Diagram)
+## 3. Class Diagram
 
 ```mermaid
 classDiagram
@@ -96,7 +96,7 @@ classDiagram
 
 ---
 
-## 4. Dosya Dosya Proje Anlatımı
+## 4.
 
 | Dosya | Sorumluluk |
 | :--- | :--- |
