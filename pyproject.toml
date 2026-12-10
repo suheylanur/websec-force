@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "websecforge"
+version = "0.2.0"
+description = "Modular HTTP security header, TLS, HTML, and configuration analyzer."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "requests>=2.31.0",
+    "rich>=13.7.0",
+]
+
+[project.scripts]
+websecforge = "websecforge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

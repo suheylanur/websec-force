@@ -15,11 +15,10 @@ from typing import Optional
 from urllib.parse import urlparse
 import requests
 from requests import Response
-from websecforge.models.finding import Finding
+from websecforge.models.finding import SEVERITY_ORDER, Finding
 
-SEVERITY_ORDER = {"info":0,"low":1,"medium":2,"high":3}
 MAX_EVIDENCE_LENGTH = 300
-HSTS_MIN_REECOMMENDED = 15_552_000
+HSTS_MIN_RECOMMENDED = 15_552_000
 HSTS_PRELOAD_MIN = 31_536_000
 
 def _truncate(text:str)-> str:
@@ -30,12 +29,12 @@ def _get(response: Response,name:str)-> Optional [str]:
     value =response.headers.get(name)
     return value.strip() if value is not None else None
 
-def _schema(url:str)-> str:
-    return urlparse(url).schema.lower()
+def _scheme(url:str)-> str:
+    return urlparse(url).scheme.lower()
 
 def _is_html(response:Response)-> bool:
     """HTMl sayfasi mi? yanit boolean deger dondurur."""
-    content_type = (_get(response,"Content0-Type") or "").lower()
+    content_type = (_get(response,"Content-Type") or "").lower()
     return content_type == "" or "html" in content_type
     
 MISSING_HEADER_CHECKS = {
@@ -64,81 +63,6 @@ MISSING_HEADER_CHECKS = {
         "recommendation": (
             "Review clickjacking protection. Consider X-Frame-Options "
             "or the CSP frame-ancestors directive."
-        ),
-    },"Content-Security-Policy": {
-        "severity": "medium",
-        "html_only": True,
-        "recommendation": (
-            "Define an appropriate Content Security Policy (CSP) "
-            "to help mitigate content injection attacks."
-        ),
-    },
-    "X-Frame-Options": {
-        "severity": "low",
-        "html_only": True,
-        "recommendation": (
-            "Review clickjacking protection. Consider X-Frame-Options "
-            "or the CSP frame-ancestors directive."
-        ),
-    },
-    "X-Content-Type-Options": {
-        "severity": "low",
-        "html_only": False,
-        "recommendation": "Consider setting X-Content-Type-Options to nosniff.",
-    },
-    "Referrer-Policy": {
-        "severity": "low",
-        "html_only": True,
-        "recommendation": (
-            "Configure an appropriate Referrer-Policy "
-            "(e.g. strict-origin-when-cross-origin) to control referrer information."
-        ),
-    },
-    "Permissions-Policy": {
-        "severity": "info",
-        "html_only": True,
-        "recommendation": (
-            "Review whether browser features should be restricted "
-            "using Permissions-Policy."
-        ),
-    },
-    "Cross-Origin-Opener-Policy": {
-        "severity": "info",
-        "html_only": True,
-        "recommendation": (
-            "Review whether Cross-Origin-Opener-Policy is appropriate "
-            "for the application's cross-origin isolation requirements."
-        ),
-    },
-    "Cross-Origin-Embedder-Policy": {
-        "severity": "info",
-        "html_only": True,
-        "recommendation": (
-            "Review whether Cross-Origin-Embedder-Policy is required "
-            "for the application's cross-origin isolation requirements."
-        ),
-    },
-    "Cross-Origin-Resource-Policy": {
-        "severity": "info",
-        "html_only": False,
-        "recommendation": (
-            "Review whether Cross-Origin-Resource-Policy is appropriate "
-            "for controlling cross-origin resource access."
-        ),
-    },
-    "X-Permitted-Cross-Domain-Policies": {
-        "severity": "info",
-        "html_only": False,
-        "recommendation": (
-            "Review whether cross-domain policy files should be restricted."
-        ),
-    },
-    "Origin-Agent-Cluster": {
-        "severity": "info",
-        "html_only": True,
-        "recommendation": (
-            "Review whether Origin-Agent-Cluster is appropriate "
-            "for the application's isolation requirements."
         ),
     },
     #sunucunun bildirdigi content type goz ardi edilip tahmin edilmesi engellenir.
@@ -283,7 +207,7 @@ VERSION_PATTERN = re.compile(r"\d+\.\d+")
 #1.23.435 gibi surum numaralarini yakalar
 
 #eski headerlar
-DDEPRECATED_HEADER_CHECKS = {
+DEPRECATED_HEADER_CHECKS = {
     #eski tarayicilarda XSS filtresini devreye sokmak icin kullanilirdi.
     "X-XSS-Protection": {
         "severity": "info",
@@ -320,7 +244,7 @@ DDEPRECATED_HEADER_CHECKS = {
 def check_missing_headers(response:Response)-> list [Finding]:
     #eksik veya bos guvenlik basliklarini bulur.
     findings: list[Finding] = []
-    is_https = _schema(response.url) == "https"
+    is_https = _scheme(response.url) == "https"
     is_html = _is_html(response)
     #CSP content security policy,guvenlik headeri , amaci XSS i onlemek eger
     #CSP varsa X-Frame-Options yoklugu onemli degildir.
@@ -332,7 +256,7 @@ def check_missing_headers(response:Response)-> list [Finding]:
             continue
         if header_name == "X-Frame-Options" and has_frame_ancestors:
             continue
-        if details["html_only"] and has_frame_ancestors:
+        if details["html_only"] and not is_html:
             continue
         value = _get(response,header_name)
         if value is None:
@@ -352,14 +276,14 @@ def check_missing_headers(response:Response)-> list [Finding]:
                     title=f"Empty {header_name} header",
                     severity=details["severity"],
                     description=(
-                        f"The {header_name} header is present but has an empty."
-                        "value, so it provides no protection"
+                        f"The {header_name} header is present but has an empty "
+                        "value, so it provides no protection."
                     ),
                     evidence=f"{header_name}: (empty)",
                     recommendation=details["recommendation"],
                 )
             )
-        return findings    
+    return findings
 #Bilgi ifsasina neden olabilecek headerlar 
 def check_disclosure_headers(response:Response)-> list[Finding]:
     #Docstring yani surum/teknoloji bilgisinin ifsa edebilecek basliklari bulma
@@ -390,7 +314,7 @@ def check_disclosure_headers(response:Response)-> list[Finding]:
 #Kullanimdan kaldirilmis headerlari kontol etme
 def check_deprecated_headers(response:Response)-> list[Finding]:
     findings: list[Finding]=[]
-    for header_name, details in DDEPRECATED_HEADER_CHECKS.items():
+    for header_name, details in DEPRECATED_HEADER_CHECKS.items():
         value = _get(response,header_name)
         if not value:
             continue
@@ -399,9 +323,9 @@ def check_deprecated_headers(response:Response)-> list[Finding]:
         findings.append(
             Finding(
                 title=f"Legacy header detected: {header_name}",
-                severity=details["severty"],
+                severity=details["severity"],
                 description=(
-                    f"The response contains the legacy header {header_name}."
+                    f"The response contains the legacy header {header_name}. "
                     "This header may reveal information about the server, application, or infrastructure."
                 ),
                 evidence=_truncate(f"{header_name}: {value}"),
@@ -417,7 +341,7 @@ def check_hsts_value(response:Response)-> list[Finding]:
     #Strict-Transport-Security: max-age=31536000 hsts in 365 gun uygulanmasini ifade eder.
     findings: list[Finding] = []
     
-    if _schema(response.url) != "https":
+    if _scheme(response.url) != "https":
         return findings
     value = _get(response, "Strict-Transport-Security")
     if not value:
@@ -431,16 +355,16 @@ def check_hsts_value(response:Response)-> list[Finding]:
         part = part.strip()
         if not part:
             continue
-        name, _, val =part.partition("0")
-        directives[name.strip().lover()] = val.strip().strip('"')
-    evidence = _truncate(f"Strict-Transprot-Security: {value}")
+        name, _, val = part.partition("=")
+        directives[name.strip().lower()] = val.strip().strip('"')
+    evidence = _truncate(f"Strict-Transport-Security: {value}")
     
     try:
-        max_age = int(directives["max_age"])
+        max_age = int(directives["max-age"])
     except(KeyError, ValueError):
         findings.append(
             Finding(
-                title="Invalid HSTS max_age",
+                title="Invalid HSTS max-age",
                 severity="medium",
                 description="The HSTS header has a missing or unparsable max-age directive.",
                 evidence=evidence,
@@ -461,7 +385,7 @@ def check_hsts_value(response:Response)-> list[Finding]:
                 recommendation="Use a meaningful max-age value when the site is HTTPS-only.",
             )
         )
-    elif max_age < HSTS_MIN_REECOMMENDED:
+    elif max_age < HSTS_MIN_RECOMMENDED:
         findings.append(
             Finding(
                 title="Short HSTS max-age",
@@ -608,13 +532,14 @@ def check_csp_value(response:Response)-> list[Finding]:
     if missing:
         findings.append(
             Finding(
-                title = "CSP lacks hardening directives.",
+                title="CSP lacks hardening directives.",
                 severity="info",
-                descrpition =f"The CSP does not define: {', '.join(missing)}",
-                recommendation="Conside adding base-uri 'self' and object-src 'none'"
+                description=f"The CSP does not define: {', '.join(missing)}.",
+                evidence=evidence,
+                recommendation="Consider adding base-uri 'self' and object-src 'none'.",
             )
-        )       
-        return findings
+        )
+    return findings
 def check_simple_header_values(response : Response)-> list[Finding]:
     #X-Frame-Options, X-Content-Type-Options ve Referrer-Policy değerleri.
     findings: list[Finding] = []
@@ -712,7 +637,7 @@ def check_cors_reflection(
        # yansıtmasıdır. Bu, normal (Origin'siz) istekte görünmez. Bu yüzden sadece
        # yetkili olduğun hedeflerde ve probe_cors=True ile çalıştır.     
     findings:list [Finding] = []
-    test_origins = ["https://example.ex",None ]
+    test_origins = ["https://example.com", "null"]
     for origin in test_origins:
         try:
             probe= requests.get(
@@ -726,9 +651,9 @@ def check_cors_reflection(
             continue #test basarisiz diger origini dene 
         
         allow_origin =_get(probe , "Access-Control-Allow-Origin")
-        allow_credentials =(_get(probe, "Access-Control-Allow-Credenetials")or "").lower()
+        allow_credentials =(_get(probe, "Access-Control-Allow-Credentials")or "").lower()
         
-        if allow_credentials != origin:
+        if allow_origin != origin:
             continue 
         with_creds = allow_credentials == "true"
         
@@ -790,7 +715,7 @@ def check_cookie_security(response: Response) -> list[Finding]:
     responses = list(response.history) + [response]
     #sunucu yonlendirme sirasinda da cookie gonderebilir.kacirmamak icin ikisinide ekliyoruz.
     for resp in responses:
-        is_https = _schema(resp.url) == "https"
+        is_https = _scheme(resp.url) == "https"
         
         for cookie_header in get_set_cookie_headers(resp):
             parts = [p.strip() for p in cookie_header.split(";")]
@@ -817,16 +742,16 @@ def check_cookie_security(response: Response) -> list[Finding]:
             samesite = attributes.get("samesite")
             if samesite is None :
                 issues.append(("low", "missing SameSite attribute" ))
-            elif samesite.lower() == "none" and "Secure" not in attributes:
+            elif samesite.lower() == "none" and "secure" not in attributes:
                 #samesite = none secure olamdan modern tarayicilarda reddedilir.
                 issues.append(("medium", "SameSite=None without Secure"))
             #cookie adının başına yazmak tek başına yeterli değildir. Cookie'nin ilgili kurallara da uyması gerekir.
-                _#_Host-  kuralları
-                # Bir cookie __Host- ile başlıyorsa:
-                # 1. Secure özelliği bulunmalıdır.
-                # 2. Path=/ olmalıdır.
-                # 3. Domain özelliği bulunmamalıdır.    
-            if cookie_name.startswith("_Host_") and (
+            # __Host- kuralları:
+            # Bir cookie __Host- ile başlıyorsa:
+            # 1. Secure özelliği bulunmalıdır.
+            # 2. Path=/ olmalıdır.
+            # 3. Domain özelliği bulunmamalıdır.    
+            if cookie_name.startswith("__Host-") and (
                 "secure" not in attributes or attributes.get("path") != "/"
                 or "domain" in attributes
             ):
@@ -855,7 +780,7 @@ def check_cookie_security(response: Response) -> list[Finding]:
                     ),
                 )
             )    
-            return findings
+    return findings
 #web sitesinin https kulanip kullanmadigini ve guvenlik sorunlari olup olmadiigni konrol ediyorum.
 def   check_transport(response: Response) -> list[Finding]:
     #iki adet amacimiz var:
@@ -864,7 +789,7 @@ def   check_transport(response: Response) -> list[Finding]:
     # HTTP bağlantısına geçiş olup olmadığını belirlemek.
     findings: list [Finding] = []
     
-    if _schema(response.url) != "https":
+    if _scheme(response.url) != "https":
         findings.append(
             Finding(
                 title="Response served over HTTP ",
@@ -881,7 +806,7 @@ def   check_transport(response: Response) -> list[Finding]:
     #HTTPS -> HTTP gecisi (downgrade) yonlendirme zincirinde var mi?
     chain = [r.url for r in response.history] + [response.url]
     for current, nxt in zip(chain, chain[1:]):
-        if _schema(current) == "https" and _schema(nxt) == "http":
+        if _scheme(current) == "https" and _scheme(nxt) == "http":
             findings.append(
                 Finding(
                     title="HTTPS to HTTP redirect downgrade",
@@ -891,7 +816,8 @@ def   check_transport(response: Response) -> list[Finding]:
                     recommendation="Keep redirects on HTTPS end-to-end."
                 )
             )
-            return findings
+            break
+    return findings
  
  
  #ana analiz fonksiyonu
