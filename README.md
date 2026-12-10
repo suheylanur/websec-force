@@ -4,6 +4,8 @@
 
 **WebSec Forge** is a modular, Python-based HTTP security header, TLS, HTML, and configuration analyzer. It performs passive and optional active checks, supports parallel multi-target scanning, renders rich terminal tables, and exports reports to **JSON**, **Markdown**, or interactive **HTML**.
 
+![WebSec Forge CLI Preview](docs/images/cli-preview.png)
+
 ---
 
 ## 1. High-Level Architecture

@@ -6,8 +6,24 @@ import sys
 from typing import Sequence
 
 from websecforge.http_client import DEFAULT_TIMEOUT
-from websecforge.reporting.reporter import print_console_report, save_report
+from websecforge.reporting.reporter import (
+    HAS_RICH,
+    print_banner,
+    print_console_report,
+    print_summary,
+    save_report,
+)
 from websecforge.scanner import scan_targets
+
+if HAS_RICH:
+    from rich.progress import (
+        BarColumn,
+        MofNCompleteColumn,
+        Progress,
+        SpinnerColumn,
+        TextColumn,
+        TimeElapsedColumn,
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -66,6 +82,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Disable TLS certificate verification.",
     )
     parser.add_argument(
+        "--no-banner",
+        action="store_true",
+        help="Hide the startup ASCII banner.",
+    )
+    parser.add_argument(
+        "-q",
+        "--quiet",
+        action="store_true",
+        help="Suppress banner, progress bar, and console tables (useful with --output).",
+    )
+    parser.add_argument(
         "-o",
         "--output",
         type=Path,
@@ -86,7 +113,11 @@ def _load_targets(args: argparse.Namespace) -> list[str]:
     file_path: Path = args.file
     if not file_path.is_file():
         raise FileNotFoundError(f"Target file not found: {file_path}")
-    return file_path.read_text(encoding="utf-8").splitlines()
+    return [
+        line.strip()
+        for line in file_path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -103,21 +134,58 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("Error: No target URLs provided.", file=sys.stderr)
         return 2
 
-    results = scan_targets(
-        targets,
-        probe_cors=args.probe_cors,
-        check_tls=not args.no_tls,
-        check_html=not args.no_html,
-        discover=args.discover,
-        timeout=args.timeout,
-        verify=not args.insecure,
-        max_workers=args.workers,
-    )
-    print_console_report(results)
+    check_tls = not args.no_tls
+    check_html = not args.no_html
+
+    if not args.quiet and not args.no_banner:
+        print_banner(
+            target_count=len(targets),
+            probe_cors=args.probe_cors,
+            discover=args.discover,
+            check_tls=check_tls,
+            check_html=check_html,
+        )
+
+    if HAS_RICH and not args.quiet:
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            transient=True,
+        ) as progress:
+            task_id = progress.add_task("[cyan]Scanning targets...", total=len(targets))
+            results = scan_targets(
+                targets,
+                probe_cors=args.probe_cors,
+                check_tls=check_tls,
+                check_html=check_html,
+                discover=args.discover,
+                timeout=args.timeout,
+                verify=not args.insecure,
+                max_workers=args.workers,
+                on_result=lambda _res: progress.advance(task_id),
+            )
+    else:
+        results = scan_targets(
+            targets,
+            probe_cors=args.probe_cors,
+            check_tls=check_tls,
+            check_html=check_html,
+            discover=args.discover,
+            timeout=args.timeout,
+            verify=not args.insecure,
+            max_workers=args.workers,
+        )
+
+    if not args.quiet:
+        print_console_report(results)
+        print_summary(results)
 
     if args.output:
         saved_path = save_report(results, args.output, fmt=args.format)
-        print(f"\nReport saved to: {saved_path}")
+        print(f"Report saved to: {saved_path}")
 
     has_errors = any(not result.ok for result in results)
     return 1 if has_errors else 0

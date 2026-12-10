@@ -1,8 +1,10 @@
-# WebSec Forge (Türkçe Rehber & Mimari Anlatım)
+# WebSec Forge 
 
 [English Documentation](README.md)
 
 **WebSec Forge**, Python ile yazılmış modüler bir HTTP güvenlik başlığı, TLS/SSL, HTML ve yapılandırma analiz aracıdır. Pasif ve isteğe bağlı aktif kontroller yapar, çoklu hedefleri paralel olarak tarar, sonuçları **Rich** ile renkli terminal tablolarına basar ve **JSON**, **Markdown** veya etkileşimli **HTML** raporu olarak dışa aktarır.
+
+![WebSec Forge CLI Önizleme](docs/images/cli-preview.png)
 
 ---
 
@@ -29,7 +31,7 @@ flowchart TD
 
 ---
 
-## 2. Tarama Akışı (Sequence Diagram)
+## 2. Sequence Diagram
 
 ```mermaid
 sequenceDiagram
@@ -62,7 +64,7 @@ sequenceDiagram
 
 ---
 
-## 3. Veri Modelleri (Class Diagram)
+## 3. Class Diagram
 
 ```mermaid
 classDiagram
@@ -96,7 +98,7 @@ classDiagram
 
 ---
 
-## 4. Dosya Dosya Proje Anlatımı
+## 4. Proje Anlatımı
 
 | Dosya | Sorumluluk |
 | :--- | :--- |
@@ -114,7 +116,7 @@ classDiagram
 
 ---
 
-## 5. Güvenlik Kontrolleri Özeti
+## 5. Güvenlik Kontrolleri 
 
 ```mermaid
 flowchart LR

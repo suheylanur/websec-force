@@ -1,9 +1,9 @@
 """Tekli ve toplu (paralel) hedef taramalarini yoneten cekirdek tarayici modulu."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
 import time
-from typing import Iterable
+from typing import Callable, Iterable
 
 from websecforge.analyzers.discovery import analyze_discovery
 from websecforge.analyzers.headers import analyze_security_headers
@@ -76,6 +76,7 @@ def scan_targets(
     timeout: float = DEFAULT_TIMEOUT,
     verify: bool = True,
     max_workers: int = 5,
+    on_result: Callable[[ScanResult], None] | None = None,
 ) -> list[ScanResult]:
     """Birden fazla hedef URL'yi paralel olarak tarar ve sirayi koruyarak dondurur."""
     cleaned_targets = [
@@ -86,8 +87,9 @@ def scan_targets(
 
     worker_count = max(1, min(max_workers, len(cleaned_targets)))
     if worker_count == 1:
-        return [
-            scan_target(
+        results: list[ScanResult] = []
+        for target in cleaned_targets:
+            res = scan_target(
                 target,
                 probe_cors=probe_cors,
                 check_tls=check_tls,
@@ -96,21 +98,31 @@ def scan_targets(
                 timeout=timeout,
                 verify=verify,
             )
-            for target in cleaned_targets
-        ]
+            if on_result:
+                on_result(res)
+            results.append(res)
+        return results
 
+    ordered_results: list[ScanResult | None] = [None] * len(cleaned_targets)
     with ThreadPoolExecutor(max_workers=worker_count) as executor:
-        return list(
-            executor.map(
-                lambda target: scan_target(
-                    target,
-                    probe_cors=probe_cors,
-                    check_tls=check_tls,
-                    check_html=check_html,
-                    discover=discover,
-                    timeout=timeout,
-                    verify=verify,
-                ),
-                cleaned_targets,
-            )
-        )
+        future_to_idx = {
+            executor.submit(
+                scan_target,
+                target,
+                probe_cors=probe_cors,
+                check_tls=check_tls,
+                check_html=check_html,
+                discover=discover,
+                timeout=timeout,
+                verify=verify,
+            ): idx
+            for idx, target in enumerate(cleaned_targets)
+        }
+        for future in as_completed(future_to_idx):
+            idx = future_to_idx[future]
+            res = future.result()
+            ordered_results[idx] = res
+            if on_result:
+                on_result(res)
+
+    return [r for r in ordered_results if r is not None]

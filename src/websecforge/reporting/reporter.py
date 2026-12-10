@@ -26,6 +26,72 @@ SEVERITY_STYLES = {
     "info": "dim white",
 }
 
+BANNER_ART = r"""
+ __        __   _     ____               _____
+ \ \      / /__| |__ / ___|  ___  ___   |  ___|__  _ __ __ _  ___
+  \ \ /\ / / _ \ '_ \\___ \ / _ \/ __|  | |_ / _ \| '__/ _` |/ _ \
+   \ V  V /  __/ |_) |___) |  __/ (__   |  _| (_) | | | (_| |  __/
+    \_/\_/ \___|_.__/|____/ \___|\___|  |_|  \___/|_|  \__, |\___|
+                                                       |___/
+"""
+
+
+def print_banner(
+    target_count: int,
+    probe_cors: bool = False,
+    discover: bool = False,
+    check_tls: bool = True,
+    check_html: bool = True,
+) -> None:
+    """Baslangic banner'ini ve aktif tarama modlarini yazdirir."""
+    modes = ["Headers"]
+    if check_tls:
+        modes.append("TLS")
+    if check_html:
+        modes.append("HTML")
+    if probe_cors:
+        modes.append("CORS-Probe")
+    if discover:
+        modes.append("Discovery")
+    mode_str = " | ".join(modes)
+
+    if not HAS_RICH:
+        print(BANNER_ART)
+        print(f"WebSec Forge v0.2.0 | Targets: {target_count} | Modules: {mode_str}\n")
+        return
+
+    console = Console()
+    banner_text = Text(BANNER_ART.strip("\n"), style="bold cyan")
+    banner_text.append(f"\n\n  v0.2.0  |  Targets: {target_count}  |  Modules: ", style="dim")
+    banner_text.append(mode_str, style="bold green")
+    console.print(Panel(banner_text, border_style="cyan", expand=False))
+
+
+def print_summary(results: Sequence[ScanResult]) -> None:
+    """Tum hedefler icin genel ozet cubugu yazdirir."""
+    total_counts = {sev: 0 for sev in SEVERITIES}
+    errors = 0
+    for res in results:
+        if not res.ok:
+            errors += 1
+        for sev, val in res.count_by_severity().items():
+            total_counts[sev] += val
+
+    if not HAS_RICH:
+        summary = ", ".join(f"{s.upper()}={total_counts[s]}" for s in reversed(SEVERITIES))
+        print(f"Summary -> Targets: {len(results)}, Errors: {errors}, {summary}")
+        return
+
+    console = Console()
+    summary = Text()
+    summary.append(f"Targets: {len(results)}  |  ", style="bold")
+    summary.append(f"Errors: {errors}  |  ", style="bold red" if errors else "bold green")
+    for idx, sev in enumerate(reversed(SEVERITIES)):
+        if idx > 0:
+            summary.append("  ")
+        summary.append(f"{sev.upper()}: {total_counts[sev]}", style=SEVERITY_STYLES[sev])
+    console.print(Panel(summary, title="[bold]Scan Summary[/bold]", border_style="blue"))
+
 
 def format_console_report(results: Sequence[ScanResult]) -> str:
     """Tarama sonuclarini duz metin raporu olarak bicimlendirir."""
